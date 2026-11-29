@@ -1,62 +1,99 @@
 #!/usr/bin/env bash
 # menu_command is returned to the menu loop via Bash dynamic scope.
 # shellcheck disable=SC2034
-menu_heading() {
-    if [[ -t 1 && -n ${TERM:-} && ${TERM:-} != dumb && ! -v NO_COLOR ]]; then
-        printf '\033[1;36m%s\033[0m\n' "$1"
-    else
-        printf '%s\n' "$1"
-    fi
+menu_section() {
+    printf '\n  %s── %s%s\n' "$accent" "$1" "$reset"
+}
+
+menu_item() {
+    printf '  %s[%2s]%s  %s\n' "$accent" "$1" "$reset" "$2"
+}
+
+menu_status() {
+    printf '  %s  %s[%s]%s\n' "$1" "$2" "$3" "$reset"
 }
 
 menu_service_status() {
-    if systemctl is-active --quiet "$1" 2>/dev/null; then
-        printf 'работает'
+    if systemctl is-active --quiet "$2" 2>/dev/null; then
+        menu_status "$1" "$green" 'работает'
     else
-        printf 'не запущен'
+        menu_status "$1" "$muted" 'не запущен'
+    fi
+}
+
+menu_banner() {
+    if [[ $columns -ge 55 && $lines -ge 32 ]]; then
+        printf '%s' "$accent"
+        cat <<'EOF'
+  ██    ██  ██████   ██████
+  ██    ██  ██   ██  ██
+   ██  ██   ██████   ██████
+    ████    ██           ██
+     ██     ██       ██████
+EOF
+        printf '%s  I N S T A L L E R%s\n' "$muted" "$reset"
+    else
+        printf '  %sVPS INSTALLER%s\n' "$accent" "$reset"
     fi
 }
 
 maintenance_menu() {
-    local choice phase reboot role='' domain
-    if [[ -t 1 && -n ${TERM:-} && ${TERM:-} != dumb ]]; then
+    local choice phase role='' domain columns=0 lines=0
+    local accent='' green='' amber='' muted='' reset=''
+    if [[ -t 1 && -n ${TERM:-} && $TERM != dumb ]]; then
         printf '\033[2J\033[H'
+        columns=$(tput cols 2>/dev/null) || columns=0
+        lines=$(tput lines 2>/dev/null) || lines=0
+        if [[ ! -v NO_COLOR ]]; then
+            accent=$'\033[1;36m' green=$'\033[32m' amber=$'\033[33m'
+            muted=$'\033[2m' reset=$'\033[0m'
+        fi
     fi
-    menu_heading '  VPS INSTALLER'
-    printf '%s\n' '  ──────────────────────────────────────'
+
+    menu_banner
     if [[ -f $STATE ]]; then
         role=$(state_get role) || return 1
         domain=$(state_get domain) || return 1
         phase=$(state_get phase) || return 1
-        [[ $phase == ready ]] && phase='завершена' || phase='не завершена'
-        [[ -f $WEEKLY_REBOOT_CRON ]] && reboot='вс, 04:00 (время VPS)' || reboot='выключен'
-        printf '  Узел     %s · %s\n' "${role^^}" "$domain"
-        printf '  Установка %s\n  Авторебут %s\n' "$phase" "$reboot"
+        printf '  %s%s%s · %s\n' "$accent" "${role^^}" "$reset" "$domain"
+        if [[ $phase == ready ]]; then
+            menu_status 'Установка' "$green" 'завершена'
+        else
+            menu_status 'Установка' "$amber" 'не завершена'
+        fi
         if [[ $role == inbound ]]; then
-            printf '  Telemt    %s · Zapret2 %s\n' \
-                "$(menu_service_status mtproxyl-telemt.service)" \
-                "$(menu_service_status mtproxyl-zapret2.service)"
+            menu_service_status Telemt mtproxyl-telemt.service
+            menu_service_status Zapret2 mtproxyl-zapret2.service
+        fi
+        if [[ -f $WEEKLY_REBOOT_CRON ]]; then
+            menu_status 'Авторебут' "$green" 'вс, 04:00 по времени VPS'
+        else
+            menu_status 'Авторебут' "$muted" 'выключен'
         fi
     else
-        printf '%s\n' '  Установка ещё не начата'
+        menu_status 'Установка' "$amber" 'ещё не начата'
     fi
 
-    printf '\n'
-    menu_heading '  Сервер'
-    printf '%s\n' '   1. Установить или продолжить установку'
+    menu_section 'СЕРВЕР'
+    menu_item 1 'Установить или продолжить установку'
     if [[ -n $role ]]; then
-        printf '%s\n' '   2. Статус стека' '   3. Полная диагностика' '   4. Проверить VLESS'
+        menu_item 2 'Статус стека'
+        menu_item 3 'Полная диагностика'
+        menu_item 4 'Проверить VLESS'
         if [[ $role == inbound ]]; then
-            printf '\n'
-            menu_heading '  Telegram'
-            printf '%s\n' '   8. Подключить или зарегистрировать Telemt' '   9. Установить или запустить Zapret2'
+            menu_section 'TELEGRAM'
+            menu_item 8 'Установить или зарегистрировать Telemt'
+            menu_item 9 'Установить или запустить Zapret2'
         fi
-        printf '\n'
-        menu_heading '  Обслуживание'
-        printf '%s\n' '   5. Создать резервную копию' '   6. Обновить установщик' '   7. Изменить заголовок и текст сайта'
-        printf '%s\n' '  10. Включить еженедельную перезагрузку' '  11. Выключить еженедельную перезагрузку'
+        menu_section 'ОБСЛУЖИВАНИЕ'
+        menu_item 5 'Создать резервную копию'
+        menu_item 6 'Обновить установщик'
+        menu_item 7 'Изменить заголовок и текст сайта'
+        menu_item 10 'Включить еженедельную перезагрузку'
+        menu_item 11 'Выключить еженедельную перезагрузку'
     fi
-    printf '\n%s\n\n' '   0. Выход'
+    printf '\n'
+    menu_item 0 'Выход'
     ask choice 'Выберите действие' 0
     if [[ ! -f $STATE && $choice != 0 && $choice != 1 ]]; then
         warn 'Сначала выполните установку'

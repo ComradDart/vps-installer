@@ -244,13 +244,14 @@ printf 'SELECTED=%s\\n' "$menu_command"
     assert '\x1b' not in result.stdout
     if role == 'inbound':
         assert 'INBOUND · example.test' in result.stdout
-        assert 'Telemt    работает · Zapret2 не запущен' in result.stdout
-        assert result.stdout.index('Telegram') < result.stdout.index('Обслуживание')
+        assert 'Telemt  [работает]' in result.stdout
+        assert 'Zapret2  [не запущен]' in result.stdout
+        assert result.stdout.index('TELEGRAM') < result.stdout.index('ОБСЛУЖИВАНИЕ')
     if role == 'outbound':
-        assert '9. ' not in result.stdout and 'Telemt' not in result.stdout
+        assert '[ 9]' not in result.stdout and 'Telemt' not in result.stdout
     if role == 'fresh':
-        assert 'Установка ещё не начата' in result.stdout
-        assert 'Обслуживание' not in result.stdout
+        assert 'Установка  [ещё не начата]' in result.stdout
+        assert 'ОБСЛУЖИВАНИЕ' not in result.stdout
 
 
 def test_check_recovers_reality_identity_after_removed_test_client():
