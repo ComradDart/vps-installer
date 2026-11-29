@@ -220,7 +220,14 @@ def test_maintenance_menu_dispatches_existing_commands(tmp_path, role, choice, s
     result = subprocess.run(['bash', '-c', '''
 source "$1/lib/maintenance.sh"
 STATE=$4
-state_get() { if [[ $1 == role ]]; then echo "$TEST_ROLE"; else echo example.test; fi; }
+state_get() {
+    case "$1" in
+        role) echo "$TEST_ROLE";;
+        domain) echo example.test;;
+        phase) echo ready;;
+    esac
+}
+systemctl() { [[ ${*: -1} == mtproxyl-telemt.service ]]; }
 TEST_ROLE=$2
 warn() { printf '%s\n' "$*" >&2; }
 ask() { printf -v "$1" '%s' "$test_choice"; }
@@ -234,8 +241,16 @@ printf 'SELECTED=%s\\n' "$menu_command"
     else:
         assert result.returncode == 0
         assert f'SELECTED={selected}\n' in result.stdout
+    assert '\x1b' not in result.stdout
+    if role == 'inbound':
+        assert 'INBOUND · example.test' in result.stdout
+        assert 'Telemt    работает · Zapret2 не запущен' in result.stdout
+        assert result.stdout.index('Telegram') < result.stdout.index('Обслуживание')
     if role == 'outbound':
-        assert '9. ' not in result.stdout
+        assert '9. ' not in result.stdout and 'Telemt' not in result.stdout
+    if role == 'fresh':
+        assert 'Установка ещё не начата' in result.stdout
+        assert 'Обслуживание' not in result.stdout
 
 
 def test_check_recovers_reality_identity_after_removed_test_client():

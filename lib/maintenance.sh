@@ -1,22 +1,62 @@
 #!/usr/bin/env bash
 # menu_command is returned to the menu loop via Bash dynamic scope.
 # shellcheck disable=SC2034
-maintenance_menu() {
-    local choice
-    printf '\nVPS Installer\n'
-    printf '%s\n' '1. Установить или продолжить установку'
-    if [[ -f $STATE ]]; then
-        ROLE=$(state_get role) || return 1
-        DOMAIN=$(state_get domain) || return 1
-        printf '%s · %s\n' "$ROLE" "$DOMAIN"
-        printf '%s\n' '2. Статус' '3. Проверить стек' '4. Проверить VLESS' '5. Создать резервную копию'
-        printf '%s\n' '6. Обновить код установщика' '7. Изменить заголовок и текст сайта'
-        if [[ $ROLE == inbound ]]; then
-            printf '%s\n' '8. Подключить или зарегистрировать Telegram-прокси' '9. Установить или запустить Zapret2 для Telegram-прокси'
-        fi
-        printf '%s\n' '10. Включить еженедельную перезагрузку' '11. Выключить еженедельную перезагрузку'
+menu_heading() {
+    if [[ -t 1 && -n ${TERM:-} && ${TERM:-} != dumb && ! -v NO_COLOR ]]; then
+        printf '\033[1;36m%s\033[0m\n' "$1"
+    else
+        printf '%s\n' "$1"
     fi
-    printf '%s\n' '0. Выход'
+}
+
+menu_service_status() {
+    if systemctl is-active --quiet "$1" 2>/dev/null; then
+        printf 'работает'
+    else
+        printf 'не запущен'
+    fi
+}
+
+maintenance_menu() {
+    local choice phase reboot role='' domain
+    if [[ -t 1 && -n ${TERM:-} && ${TERM:-} != dumb ]]; then
+        printf '\033[2J\033[H'
+    fi
+    menu_heading '  VPS INSTALLER'
+    printf '%s\n' '  ──────────────────────────────────────'
+    if [[ -f $STATE ]]; then
+        role=$(state_get role) || return 1
+        domain=$(state_get domain) || return 1
+        phase=$(state_get phase) || return 1
+        [[ $phase == ready ]] && phase='завершена' || phase='не завершена'
+        [[ -f $WEEKLY_REBOOT_CRON ]] && reboot='вс, 04:00 (время VPS)' || reboot='выключен'
+        printf '  Узел     %s · %s\n' "${role^^}" "$domain"
+        printf '  Установка %s\n  Авторебут %s\n' "$phase" "$reboot"
+        if [[ $role == inbound ]]; then
+            printf '  Telemt    %s · Zapret2 %s\n' \
+                "$(menu_service_status mtproxyl-telemt.service)" \
+                "$(menu_service_status mtproxyl-zapret2.service)"
+        fi
+    else
+        printf '%s\n' '  Установка ещё не начата'
+    fi
+
+    printf '\n'
+    menu_heading '  Сервер'
+    printf '%s\n' '   1. Установить или продолжить установку'
+    if [[ -n $role ]]; then
+        printf '%s\n' '   2. Статус стека' '   3. Полная диагностика' '   4. Проверить VLESS'
+        if [[ $role == inbound ]]; then
+            printf '\n'
+            menu_heading '  Telegram'
+            printf '%s\n' '   8. Подключить или зарегистрировать Telemt' '   9. Установить или запустить Zapret2'
+        fi
+        printf '\n'
+        menu_heading '  Обслуживание'
+        printf '%s\n' '   5. Создать резервную копию' '   6. Обновить установщик' '   7. Изменить заголовок и текст сайта'
+        printf '%s\n' '  10. Включить еженедельную перезагрузку' '  11. Выключить еженедельную перезагрузку'
+    fi
+    printf '\n%s\n\n' '   0. Выход'
     ask choice 'Выберите действие' 0
     if [[ ! -f $STATE && $choice != 0 && $choice != 1 ]]; then
         warn 'Сначала выполните установку'
@@ -31,7 +71,7 @@ maintenance_menu() {
         6) menu_command=--update;;
         7) menu_command=--reconfigure;;
         8|9)
-            if [[ $ROLE != inbound ]]; then
+            if [[ $role != inbound ]]; then
                 warn 'Telegram-прокси доступен только на INBOUND'
                 return 1
             fi
