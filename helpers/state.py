@@ -27,7 +27,7 @@ def validate(d):
     assert isinstance(ipaddress.ip_address(d['public_ip']),ipaddress.IPv4Address)
     assert re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',d['email'])
     n=ipaddress.ip_network(d['subnet']);assert n.version==4 and n.prefixlen==24 and any(n.subnet_of(ipaddress.ip_network(r)) for r in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))
-    assert d['xui_image']=='ghcr.io/mhsanaei/3x-ui:latest'
+    assert d['xui_image'] in ('ghcr.io/mhsanaei/3x-ui:latest','ghcr.io/mhsanaei/3x-ui:v3.11.0')
     assert d['nginx_image']=='nginx:latest'
     for k in ('title','text'): assert 1<=len(d[k])<=1000 and not any(ord(c)<32 for c in d[k])
     assert d['phase'] in ('configured','ssh-ready','ready')

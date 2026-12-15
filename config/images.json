@@ -1,4 +1,4 @@
 {
-  "xui_image": "ghcr.io/mhsanaei/3x-ui:latest",
+  "xui_image": "ghcr.io/mhsanaei/3x-ui:v3.11.0",
   "nginx_image": "nginx:latest"
 }

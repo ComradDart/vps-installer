@@ -36,7 +36,8 @@ xui_cli_credentials() {
 check_xui_image_contract() {
     local version
     version=$(docker run --rm --network none --log-driver none --entrypoint /app/x-ui "$XUI_IMAGE" -v)
-    [[ $version == 3.11.0 || $version == v3.11.0 ]] || die 'latest 3x-ui has an unreviewed API contract. Running inbound configuration was not changed.'
+    printf '3x-ui: %.80s\n' "$version"
+    [[ $version == 3.11.0 || $version == v3.11.0 ]] || die 'Selected 3x-ui has an unreviewed API contract. Running inbound configuration was not changed.'
 }
 setup_xui() {
     check_xui_image_contract

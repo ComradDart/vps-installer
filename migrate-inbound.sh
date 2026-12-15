@@ -4,7 +4,21 @@ set -Eeuo pipefail
 set +x
 unset PYTHONOPTIMIZE PYTHONPATH PYTHONHOME
 source "$(dirname -- "${BASH_SOURCE[0]}")/install.sh"
-[[ $EUID == 0 && $# == 1 && $1 == /* ]] || die 'Run as root: bash migrate-inbound.sh /absolute/archive.tar.gz'
+[[ $EUID == 0 && $# == 1 && ( $1 == /* || $1 == --resume ) ]] || die 'Run as root: bash migrate-inbound.sh /absolute/archive.tar.gz'
+[[ ! -L $ROOT ]] || die 'Symlink root refused'
+if [[ $1 == --resume ]]; then
+    [[ -s $STATE && -s $ROOT/db/x-ui.db && -s $ROOT/compose.yml ]] || die 'Missing staged stack'
+    init_runtime
+    load_state
+    [[ $ROLE == inbound && $(state_get phase) == configured && -n $(state_get public_ipv6) ]] || die 'Not a staged dual-stack inbound'
+    require_docker
+    existing=$(docker ps -aq --filter label=com.docker.compose.project=vps-installer)
+    [[ -z $existing ]] || die 'Containers already exist; refusing to replace them'
+    python3 "$APP/helpers/db.py" integrity "$ROOT/db/x-ui.db"
+    check_ports
+    backup_stack
+    log 'Continuing without archive import or package changes'
+else
 archive=$1
 [[ ! -L $ROOT && ! -e $ROOT/state.json && ! -e $ROOT/compose.yml ]] || die 'Existing installation: nothing overwritten'
 init_runtime
@@ -55,21 +69,30 @@ write(dst/'state.json',d)
 PY
 trap cleanup EXIT
 rm -rf -- "$stage"
+fi
 load_state
 chown root:101 "$ROOT/tls/privkey.pem" "$ROOT/tls/fullchain.pem"
 chmod 640 "$ROOT/tls/privkey.pem" "$ROOT/tls/fullchain.pem"
 install_app
+if [[ $1 != --resume ]]; then
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends ca-certificates curl gnupg ripgrep iptables
 install_docker
+fi
 check_ports
 python3 "$APP/helpers/network.py" "$SUBNET"
 python3 "$APP/helpers/network.py" fd4d:981a:45d3:53::/64
+state_set xui_image ghcr.io/mhsanaei/3x-ui:v3.11.0
+load_state
 render
 python3 "$APP/helpers/render.py" tls "$STATE" "$ROOT" "$APP/templates"
 compose config --quiet
-compose pull
+if [[ $1 == --resume ]]; then
+    compose pull xui
+else
+    compose pull
+fi
 check_xui_image_contract
 python3 "$APP/helpers/db.py" single-user "$ROOT/db/x-ui.db"
 compose create
