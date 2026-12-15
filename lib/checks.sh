@@ -52,7 +52,7 @@ check_stack() {
         fi
     fi
     mode=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["mode"])' "$ROOT/transport.json")
-    python3 "$APP/helpers/publications.py" "$mode" "${extra[@]}"
+    python3 "$APP/helpers/publications.py" "$mode" "${extra[@]}" --origin6="$(state_get public_ipv6)"
     python3 "$APP/helpers/db.py" integrity "$ROOT/db/x-ui.db"
     python3 "$APP/helpers/db.py" single-user "$ROOT/db/x-ui.db"
     docker exec vps-nginx nginx -t
@@ -63,6 +63,10 @@ check_stack() {
     python3 "$APP/helpers/ufw_rules.py" "$SSH_PORT" "${extra[@]}"
     iptables -C DOCKER-USER -d "$SUBNET" ! -s "$SUBNET" -j VPS-INSTALLER
     iptables -C VPS-INSTALLER -j DROP
+    if [[ -n $(state_get public_ipv6) ]]; then
+        ip6tables -C DOCKER-USER -d fd4d:981a:45d3:53::/64 ! -s fd4d:981a:45d3:53::/64 -j VPS-INSTALLER
+        ip6tables -C VPS-INSTALLER -j DROP
+    fi
     fail2ban-client status sshd
     check_clock || clock_failed=yes
     validate_certificate

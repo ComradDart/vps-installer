@@ -28,12 +28,22 @@ def render(state,root,templates):
             'NGINX_PUBLIC_TLS':'' if reality else "      - '0.0.0.0:443:8443/tcp'",'ROOT':str(root),'DOMAIN':d['domain'],'SUBNET':d['subnet'],
             'XUI_IMAGE':d['xui_image'],'NGINX_IMAGE':d['nginx_image'],
             'TITLE':html.escape(d['title']), 'TEXT':html.escape(d['text'])}
+    v6=d.get('public_ipv6')
+    tokens.update(HTTP6='',ENABLE_IPV6='false',IPAM6='')
+    if v6:
+        tokens.update(HTTP6=f"      - '[{v6}]:80:80/tcp'",ENABLE_IPV6='true',
+                      IPAM6=", {subnet: 'fd4d:981a:45d3:53::/64'}")
+        key='XUI_PUBLIC_TLS' if reality else 'NGINX_PUBLIC_TLS'
+        tokens[key]+=f"\n      - '[{v6}]:443:{443 if reality else 8443}/tcp'"
     def subst(text):
         for k,v in tokens.items():text=text.replace('@@'+k+'@@',v)
         if '@@' in text:raise ValueError('Unresolved template tokens')
         return text
     for src,dest in [('compose.yml','compose.yml'),('nginx.conf','nginx.conf'),('http.conf','conf.d/http.conf')]:
-        atomic(root/dest,subst((templates/src).read_text()))
+        text=subst((templates/src).read_text())
+        if v6 and src=='http.conf':
+            text=text.replace('listen 80 default_server;', 'listen 80 default_server;\n    listen [::]:80 default_server;')
+        atomic(root/dest,text)
     # Existing HTTPS configuration stays in place until explicitly replaced after cert validation.
     # Never overwrite the administrator's site during an ordinary render/re-run.
     for src in (templates/'site').iterdir():
@@ -54,6 +64,8 @@ def tls(state,root,templates):
     assert (root/'tls/fullchain.pem').is_file() and (root/'tls/privkey.pem').is_file(), 'TLS files missing'
     text=(templates/'tls.conf').read_text()
     text=text.replace('@@DOMAIN@@',d['domain'])
+    if d.get('public_ipv6'):
+        text=text.replace('listen 8443 ssl;', 'listen 8443 ssl;\n    listen [::]:8443 ssl;')
     managed=profile(root)
     if managed and managed['active'] and managed['mode']!='direct-reality':
         atomic(root/'conf.d/vps-grpc.inc',(templates/'grpc.inc').read_text())

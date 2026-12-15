@@ -19,7 +19,7 @@ def cloudflare_dns(domain,config):
     if not answers['A'] or any(not any(ipaddress.ip_address(a) in n for n in ranges if n.version==ipaddress.ip_address(a).version) for a in addresses):raise SetupError('Cloudflare DNS is not Proxied (public A/AAAA are not all Cloudflare ranges). Enable the orange cloud, Full (strict), Network -> gRPC, and HTTP/2.')
     return True
 
-def candidate_compose(current,mode,public_port=443,bind='0.0.0.0'):
+def candidate_compose(current,mode,public_port=443,bind='0.0.0.0',origin6=None):
     c=copy.deepcopy(current)
     if not all(k in c.get('services',{}) for k in ('xui','nginx')):raise SetupError('Expected xui and nginx Compose services')
     owner='xui' if mode=='direct-reality' else 'nginx'
@@ -38,6 +38,9 @@ def candidate_compose(current,mode,public_port=443,bind='0.0.0.0'):
             ports.append(p)
         s['ports']=ports
     c['services'][owner]['ports'].append({'target':443 if owner=='xui' else 8443,'published':str(public_port),'host_ip':bind,'protocol':'tcp'})
+    if origin6:
+        if bind!='0.0.0.0':raise SetupError('IPv6 requires a public stack')
+        c['services'][owner]['ports'].append(dict(c['services'][owner]['ports'][-1],host_ip=origin6))
     return c
 
 def candidate_tls(text,domain,mode):
@@ -68,7 +71,7 @@ class Engine:
         if self.transaction.exists():raise SetupError('Interrupted transport transaction found; recovery must finish first')
         self.transaction.mkdir(mode=0o700)
         try:
-            current=self.current_compose();proposed=candidate_compose(current,self.profile['mode'],self.public_port,self.bind)
+            current=self.current_compose();proposed=candidate_compose(current,self.profile['mode'],self.public_port,self.bind,self.state.get("public_ipv6"))
             stage=self.transaction/'candidate';stage.mkdir(mode=0o700)
             shutil.copytree(self.root/'conf.d',stage/'conf.d')
             tls=stage/'conf.d/tls.conf'
@@ -115,9 +118,11 @@ class Engine:
                     if target=='10000/tcp':raise SetupError('Internal gRPC port is unexpectedly published')
                     if target.endswith('/udp') and binding['HostPort'] in ('80','443'):raise SetupError('Unexpected UDP publication')
                     if target=='2053/tcp' and binding['HostIp']!='127.0.0.1':raise SetupError('Panel is not loopback-only')
-                    if binding['HostPort']==str(self.public_port) and target.endswith('/tcp'):owners.append(name)
+                    if binding['HostPort']==str(self.public_port) and target.endswith('/tcp'):owners.append((name,binding['HostIp']))
         wanted=self.docker.container if self.profile['mode']=='direct-reality' else self.docker.nginx
-        if owners!=[wanted]:raise SetupError('Public TLS port is not owned exclusively by the selected service')
+        hosts=[self.bind]
+        if self.state.get('public_ipv6'):hosts.append(self.state['public_ipv6'])
+        if sorted(owners)!=sorted((wanted,h) for h in hosts):raise SetupError('Public TLS port is not owned exclusively by the selected service')
     def verify_internal(self,cache):
         direct=self.profile['mode']=='direct-reality'
         peer=peer_for_client(self.state,self.profile,cache,'xui' if direct else 'nginx',443 if direct else 8443)
@@ -197,8 +202,8 @@ class Engine:
                 self.profile=migration['profile'];cache=migration['cache']
         if self.profile['mode']=='direct-reality' and not self.ca_file:
             from dns import resolve,check_answers
-            try:check_answers(self.state['public_ip'],resolve(self.state['domain']))
-            except ValueError:raise SetupError('REALITY requires DNS-only A pointing at this VPS, without origin AAAA. Cloudflare Proxy must be off for the INBOUND hostname.') from None
+            try:check_answers(self.state['public_ip'],resolve(self.state['domain']),origin6=self.state.get('public_ipv6'))
+            except ValueError:raise SetupError('REALITY requires DNS-only A pointing at this VPS, with matching AAAA only in dual-stack mode. Cloudflare Proxy must be off for the INBOUND hostname.') from None
         if self.profile['topology']=='relay':
             remote=json.loads((self.root/'secrets/relay.json').read_text())
             if remote['expected_ip']==self.state['public_ip']:raise SetupError('OUTBOUND exit IPv4 must differ from this node to verify the relay route')

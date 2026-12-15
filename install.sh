@@ -59,6 +59,17 @@ collect_state() {
     ask DOMAIN 'Public domain / PUBLIC_DOMAIN (ASCII/punycode, no URL prefix; apex allowed)'
     DOMAIN=${DOMAIN,,}; valid_domain "$DOMAIN" || die 'Invalid domain'
     ask PUBLIC_IP 'Origin IPv4 of this VPS (Cloudflare Proxy may return different public DNS addresses)'
+    if [[ -n ${VPS_PUBLIC_IPV6:-} ]]; then
+        python3 - "$VPS_PUBLIC_IPV6" <<'PY'
+import ipaddress,json,subprocess,sys
+ip=ipaddress.IPv6Address(sys.argv[1])
+rows=json.loads(subprocess.check_output(['ip','-j','-6','addr','show','scope','global']))
+if not any(ip==ipaddress.IPv6Address(a['local']) and not any(a.get(k) for k in ('tentative','dadfailed','deprecated','temporary')) for r in rows for a in r.get('addr_info',[])):
+    sys.exit('IPv6 must be assigned and stable on this VPS')
+subprocess.run(['ip','-6','route','get','2606:4700:4700::1111','from',str(ip)],check=True,stdout=subprocess.DEVNULL)
+PY
+        log 'Dual stack enabled for public TCP 80/443'
+    fi
     ask EMAIL "Let's Encrypt email"
     SUBNET=172.30.53.0/24
     title='Digital studio'
@@ -72,7 +83,10 @@ collect_state() {
 import sys
 sys.path.insert(0,sys.argv[-1]);from state import write
 keys=['role','domain','admin','ssh_port','public_ip','email','subnet','xui_image','nginx_image','title','text']
-d=dict(zip(keys,sys.argv[2:-1]));d.update(schema='1',phase='configured');write(sys.argv[1],d)
+d=dict(zip(keys,sys.argv[2:-1]));d.update(schema='1',phase='configured')
+import os
+if os.getenv('VPS_PUBLIC_IPV6'):d['public_ipv6']=os.environ['VPS_PUBLIC_IPV6']
+write(sys.argv[1],d)
 EOF
 }
 install_main() {

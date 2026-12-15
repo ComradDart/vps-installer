@@ -3,7 +3,7 @@ certbot_stack() {
     certbot --config-dir "$ROOT/letsencrypt" --work-dir "$ROOT/certbot-work" --logs-dir "$ROOT/certbot-logs" "$@"
 }
 check_dns() {
-    python3 "$APP/helpers/dns.py" "$DOMAIN" "$PUBLIC_IP" --allow-proxy
+    python3 "$APP/helpers/dns.py" "$DOMAIN" "$PUBLIC_IP" --allow-proxy --origin6 "$(state_get public_ipv6)"
 }
 acme_probe() {
     local token expected actual

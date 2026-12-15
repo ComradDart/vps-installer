@@ -18,11 +18,14 @@ def resolve(domain):
         except socket.gaierror as error:raise ValueError('Domain does not resolve; configure DNS before installation') from error
     return answers
 
-def check_answers(expected,answers,allow_proxy=False):
+def check_answers(expected,answers,allow_proxy=False,origin6=None):
     ipaddress.IPv4Address(expected)
     if not answers['A']:raise ValueError('No A records found; configure DNS before installation')
     if answers['A']=={expected}:
-        if answers['AAAA']:raise ValueError('Direct origin is IPv4-only; remove its AAAA record before issuance')
+        if answers['AAAA'] and origin6:
+            if {ipaddress.IPv6Address(a) for a in answers['AAAA']}!={ipaddress.IPv6Address(origin6)}:
+                raise ValueError('Direct AAAA must match this VPS IPv6')
+        elif answers['AAAA']:raise ValueError('Direct origin is IPv4-only; remove its AAAA record before issuance')
         return 'direct'
     if not allow_proxy:raise ValueError('A records differ from origin; use --allow-proxy for a proxy with a verified HTTP-01 route')
     return 'proxy-or-other-host'
@@ -30,7 +33,8 @@ def check_answers(expected,answers,allow_proxy=False):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('domain');parser.add_argument('origin_ipv4');parser.add_argument('--allow-proxy',action='store_true')
-    args=parser.parse_args();answers=resolve(args.domain);mode=check_answers(args.origin_ipv4,answers,args.allow_proxy)
+    parser.add_argument('--origin6')
+    args=parser.parse_args();answers=resolve(args.domain);mode=check_answers(args.origin_ipv4,answers,args.allow_proxy,args.origin6)
     print('[+] DNS '+args.domain+': A='+','.join(sorted(answers['A']))+' AAAA='+(','.join(sorted(answers['AAAA'])) or 'none'))
     if mode!='direct':
         print('[!] DNS uses proxy/other addresses, not the origin IPv4. Exact public ACME-file verification is required.',file=sys.stderr)

@@ -20,6 +20,7 @@ import json,sys
 old,new=(json.load(open(p)) for p in sys.argv[1:])
 for key in ('role','domain','ssh_port','admin','public_ip','subnet'):
     assert old[key]==new[key], 'Identity change requires a manual recovery plan: '+key
+assert old.get('public_ipv6')==new.get('public_ipv6'), 'IPv6 identity differs'
 assert old.get('telemt',False)==new.get('telemt',False), 'Backup has a different telemt mode; native telemt recovery is manual'
 EOF
     then rm -rf -- "$stage"; die 'Backup belongs to a different stack identity'; fi

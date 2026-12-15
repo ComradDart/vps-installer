@@ -8,7 +8,12 @@ def domain(s):
     return bool(len(s)<=253 and '.' in s and not re.fullmatch(r'[0-9.]+',s) and
                 all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',p) for p in s.split('.')))
 def validate(d):
-    assert FIELDS <= set(d) <= FIELDS|{'PUBLIC_DOMAIN','telemt'}, 'Unknown or missing state fields'
+    assert FIELDS <= set(d) <= FIELDS|{'PUBLIC_DOMAIN','telemt','public_ipv6'}, 'Unknown or missing state fields'
+    if 'public_ipv6' in d:
+        v6=ipaddress.IPv6Address(d['public_ipv6'])
+        if not v6.is_global or v6.is_multicast or v6.ipv4_mapped or v6.scope_id:
+            raise ValueError('Expected a global unicast IPv6 address without prefix or scope')
+        d['public_ipv6']=str(v6)
     assert d['schema']=='1'
     assert d['role'] in ('inbound','outbound')
     assert type(d.get('telemt',False)) is bool, 'telemt must be a boolean'
@@ -47,6 +52,7 @@ def main():
     d=json.loads(Path(path).read_text());validate(d)
     if op=='ensure-public-domain':
         if d['role']=='inbound' and 'PUBLIC_DOMAIN' not in d:write(path,d)
+    elif op=='get' and sys.argv[3]=='public_ipv6':print(d.get('public_ipv6',''))
     elif op=='get': print(('yes' if d.get('telemt',False) else 'no') if sys.argv[3]=='telemt' else d[sys.argv[3]])
     elif op=='set':
         key,value=sys.argv[3:5]

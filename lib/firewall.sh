@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 firewall_base() {
     local old
+    if [[ -n $(state_get public_ipv6) ]]; then
+        grep -Eq '^IPV6=yes$' /etc/default/ufw || die 'Dual stack requires UFW IPv6 enabled'
+        python3 "$APP/helpers/network.py" fd4d:981a:45d3:53::/64
+    fi
     # Keep EVERY currently configured SSH port while opening the new one.
     while read -r old; do
         valid_port "$old" || die 'Unexpected effective SSH port'
@@ -27,6 +31,19 @@ docker_guard() {
     fi
     iptables -C DOCKER-USER -d "$SUBNET" ! -s "$SUBNET" -j VPS-INSTALLER 2>/dev/null || \
         iptables -I DOCKER-USER 1 -d "$SUBNET" ! -s "$SUBNET" -j VPS-INSTALLER
+    if [[ -n $(state_get public_ipv6) ]]; then
+        ip6tables -S DOCKER-USER >/dev/null 2>&1 || die 'DOCKER-USER unavailable. Use Docker ip6tables backend; native nftables backend is not supported by this guard.'
+        if ! ip6tables -S VPS-INSTALLER >/dev/null 2>&1; then ip6tables -N VPS-INSTALLER; fi
+        # Build the chain before attaching it, and do not replace it on re-runs.
+        if ! ip6tables -C VPS-INSTALLER -j DROP 2>/dev/null; then
+            ip6tables -A VPS-INSTALLER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+            ip6tables -A VPS-INSTALLER -p tcp -m conntrack --ctorigdstport 80 -j RETURN
+            ip6tables -A VPS-INSTALLER -p tcp -m conntrack --ctorigdstport 443 -j RETURN
+            ip6tables -A VPS-INSTALLER -j DROP
+        fi
+        ip6tables -C DOCKER-USER -d fd4d:981a:45d3:53::/64 ! -s fd4d:981a:45d3:53::/64 -j VPS-INSTALLER 2>/dev/null || \
+            ip6tables -I DOCKER-USER 1 -d fd4d:981a:45d3:53::/64 ! -s fd4d:981a:45d3:53::/64 -j VPS-INSTALLER
+    fi
 }
 install_guard_service() {
     cat >/etc/systemd/system/vps-installer-firewall.service <<EOF

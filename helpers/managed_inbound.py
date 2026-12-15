@@ -49,7 +49,7 @@ def payload(state,profile,cache):
     if reality:
         stream={'network':'tcp','security':'reality','realitySettings':{'show':False,'target':'nginx:8443','xver':0,'serverNames':[state['domain']],'privateKey':cache['private_key'],'shortIds':[cache['short_id']],'settings':{'publicKey':cache['public_key'],'fingerprint':'chrome','serverName':state['domain'],'spiderX':'/'}}}
     else:stream={'network':'grpc','security':'none','grpcSettings':{'serviceName':SERVICE,'multiMode':False}}
-    return {'up':0,'down':0,'total':0,'remark':marker(state,profile),'tag':'client-in' if state['role']=='inbound' else 'cf-grpc-in','enable':True,'expiryTime':0,'listen':'0.0.0.0','port':443 if reality else 10000,'protocol':'vless',
+    return {'up':0,'down':0,'total':0,'remark':marker(state,profile),'tag':'client-in' if state['role']=='inbound' else 'cf-grpc-in','enable':True,'expiryTime':0,'listen':'::' if state.get('public_ipv6') else '0.0.0.0','port':443 if reality else 10000,'protocol':'vless',
             'shareAddrStrategy':'custom','shareAddr':state['domain'],
             'settings':json.dumps({'clients':[client],'decryption':'none'}),'streamSettings':json.dumps(stream),'sniffing':json.dumps({'enabled':False,'destOverride':['http','tls']})}
 
