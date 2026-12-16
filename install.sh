@@ -208,7 +208,7 @@ main() {
         --configure-xray) configure_xray; check_stack; state_set phase ready;;
         --migrate-inbound-reality) migrate_inbound_reality;;
         --show-client) show_client;;
-        --check) check_stack;;
+        --check) check_stack report;;
         --check-xray) require_docker; python3 "$APP/helpers/automation.py" check "$ROOT";;
         --check-xray-client) require_docker; python3 "$APP/helpers/automation.py" check-client "$ROOT" --client-email "$2";;
         --show-client-for) require_docker; python3 "$APP/helpers/automation.py" show-client-for "$ROOT" --client-email "$2";;

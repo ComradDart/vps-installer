@@ -42,18 +42,24 @@ reload_ssh() {
     systemctl reload-or-restart ssh.service
 }
 ssh_effective() {
-    local effective key value client actual
+    local effective key value client actual advisory=no
     client=${SSH_CONNECTION:-127.0.0.1}; client=${client%% *}
     effective=$(/usr/sbin/sshd -T -C "user=$ADMIN,host=$DOMAIN,addr=$client")
     for key in passwordauthentication:no pubkeyauthentication:yes kbdinteractiveauthentication:no x11forwarding:no maxauthtries:3; do
         value=${key#*:}; key=${key%%:*}
         actual=$(awk -v key="$key" '$1==key {print $2}' <<<"$effective")
-        [[ $actual == "$value" ]] || die "Effective SSH $key=${actual:-missing}; expected $value. An earlier setting or Match block overrides the managed config; pending changes will be rolled back."
+        if [[ $key == maxauthtries && ${1:-strict} == report && $actual =~ ^[1-4]$ && $actual != "$value" ]]; then
+            warn "SSH MaxAuthTries=$actual, профиль установщика рекомендует $value. Конфигурация SSH не изменена."
+            advisory=yes
+            continue
+        fi
+        [[ $actual == "$value" ]] || die "Effective SSH $key=${actual:-missing}; expected $value. Check earlier settings and Match blocks."
     done
     rg -q "^port $SSH_PORT$" <<<"$effective" || die 'Selected SSH port missing from effective configuration'
     effective=$(/usr/sbin/sshd -T -C "user=root,host=$DOMAIN,addr=$client")
     actual=$(awk '$1=="permitrootlogin" {print $2}' <<<"$effective")
-    [[ $actual == no ]] || die "Effective SSH permitrootlogin=${actual:-missing} for root; expected no. Inspect earlier drop-ins (especially 00-custom-root.conf), main config and Match blocks; pending changes will be rolled back."
+    [[ $actual == no ]] || die "Effective SSH permitrootlogin=${actual:-missing} for root; expected no. Inspect earlier drop-ins (especially 00-custom-root.conf), main config and Match blocks."
+    if [[ $advisory == yes ]]; then return 42; fi
 }
 ssh_gate() {
     local token reply
