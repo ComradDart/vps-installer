@@ -136,7 +136,7 @@ install_app() {
     APP_STAGE=$(mktemp -d "$ROOT/.app-stage.XXXXXX")
     install -d -m 700 "$APP_STAGE/new"
     # Stage the entire source tree before switching the installed copy.
-    cp -a "$APP/get.sh" "$APP/install.sh" "$APP/README.md" "$APP/lib" "$APP/helpers" "$APP/templates" "$APP/config" "$APP_STAGE/new/"
+    cp -a "$APP/migrate-inbound.sh" "$APP/finish-inbound.sh" "$APP/get.sh" "$APP/install.sh" "$APP/README.md" "$APP/lib" "$APP/helpers" "$APP/templates" "$APP/config" "$APP_STAGE/new/"
     chown -R root:root "$APP_STAGE/new"
     chmod 700 "$APP_STAGE/new/install.sh"
     if [[ -e $ROOT/app ]]; then mv -- "$ROOT/app" "$APP_STAGE/previous"; fi

@@ -212,6 +212,11 @@ def test_optional_api_addition_is_idempotent_or_rolled_back(tmp_path,config,monk
     ('outbound', '0', ''),
     ('fresh', '1', '--install'),
     ('fresh', '2', None),
+    ('fresh', '12', '--migrate'),
+    ('fresh', '13', None),
+    ('inbound', '12', '--migrate'),
+    ('outbound', '13', '--update-containers'),
+    ('inbound', '14', '--panel-users'),
 ])
 def test_maintenance_menu_dispatches_existing_commands(tmp_path, role, choice, selected):
     state = tmp_path / "state.json"

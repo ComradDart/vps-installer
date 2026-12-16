@@ -20,6 +20,8 @@ Usage: sudo ./install.sh [command]
   (none), --menu           Open interactive installation and maintenance menu
   --install                Install or resume the saved role/identity
   --help                   Show help (no root/mutations needed)
+  --migrate                Export or import a VPS stack using the migration wizard
+  --update-containers      Back up and refresh the managed Docker Compose services
   --update                 Update installer code after backup; keep deployed services running
   --telemt                 Opt in to native MTProxyL/telemt on INBOUND TCP9443; reuse relay
   --telemt-zapret2          Install or apply the optional Zapret2 fix on INBOUND TCP9443
@@ -76,7 +78,7 @@ PY
     text='Independent ideas, thoughtful design and useful technology.'
     printf 'Role=%s Domain=%s SSH=%s User=%s\n' "$ROLE" "$DOMAIN" "$SSH_PORT" "$ADMIN"
     confirm 'Apply this configuration? Existing services/data will not be removed'
-    # User policy: all containers use latest; backup precedes pulls and updates.
+    # Respect the image policy in config/images.json.
     xui_ref=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["xui_image"])' "$APP/config/images.json")
     nginx_ref=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["nginx_image"])' "$APP/config/images.json")
     python3 - "$STATE" "$ROLE" "$DOMAIN" "$ADMIN" "$SSH_PORT" "$PUBLIC_IP" "$EMAIL" "$SUBNET" "$xui_ref" "$nginx_ref" "$title" "$text" "$APP/helpers" <<'EOF'
@@ -166,7 +168,7 @@ main() {
             exec python3 "$APP/helpers/ssh_gate.py" confirm "$ROOT" "$2" "$3";;
         --restore) [[ $# == 2 ]] || die 'Use --restore /absolute/backup.tar.gz';;
         --check-xray-client|--show-client-for) [[ $# == 2 && -n $2 ]] || die 'Specify the client email shown in the panel';;
-        ''|--update|--telemt|--telemt-zapret2|--install|--menu|--status|--check|--check-xray|--configure-xray|--migrate-inbound-reality|--show-client|--panel-users|--repair-client-links|--reconfigure|--reset-3xui-password|--backup|--reboot-weekly-on|--reboot-weekly-off|--uninstall|--apply-docker-firewall|--renew)
+        ''|--migrate|--update-containers|--update|--telemt|--telemt-zapret2|--install|--menu|--status|--check|--check-xray|--configure-xray|--migrate-inbound-reality|--show-client|--panel-users|--repair-client-links|--reconfigure|--reset-3xui-password|--backup|--reboot-weekly-on|--reboot-weekly-off|--uninstall|--apply-docker-firewall|--renew)
             (( $# <= 1 )) || die 'Unexpected arguments';;
         *) die 'Unknown command; see --help';;
     esac
@@ -174,6 +176,9 @@ main() {
         [[ $EUID == 0 ]] || die 'Run with sudo on the target VPS'
         run_maintenance_menu
         return
+    fi
+    if [[ $1 == --migrate ]]; then
+        exec bash "$APP/lib/migration.sh"
     fi
     init_runtime
     if [[ $1 == --install ]]; then install_main; return; fi
@@ -183,6 +188,13 @@ main() {
         --reboot-weekly-off) disable_weekly_reboot;;
         --telemt-zapret2) setup_telemt_zapret2;;
         --update) update_installer;;
+        --update-containers)
+            require_docker
+            compose config --quiet
+            log "3x-ui → $XUI_IMAGE   nginx → $NGINX_IMAGE"
+            confirm 'Обновить контейнеры проекта по заданным тегам? Возможен краткий перерыв связи'
+            backup_stack
+            python3 -I "$APP/helpers/refresh.py" "$ROOT";;
         --panel-users) install_app; python3 "$APP/helpers/panel_users.py" menu "$ROOT";;
         --telemt)
             [[ $ROLE == inbound ]] || die 'telemt is supported only on INBOUND'
